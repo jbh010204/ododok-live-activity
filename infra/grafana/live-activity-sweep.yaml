@@ -1,0 +1,140 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: ododok-live-activity
+    folder: Ododok Alerts
+    interval: 1m
+    rules:
+      - uid: ododok-live-activity-sweep-stalled
+        title: Ododok prod Live Activity sweep has stalled
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              datasource: { type: prometheus, uid: prometheus }
+              editorMode: code
+              expr: 'time() - max(max_over_time(ododok_live_activity_dispatch_last_completed_epoch_seconds{job="ododok-prod"}[2m]))'
+              instant: true
+              intervalMs: 30000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: A
+              refId: C
+              type: threshold
+              conditions:
+                - evaluator: { params: [120], type: gt }
+                  operator: { type: and }
+                  query: { params: [C] }
+                  reducer: { params: [], type: last }
+                  type: query
+        dashboardUid: ododok-product-background
+        panelId: 8
+        noDataState: Alerting
+        execErrState: Error
+        for: 0s
+        annotations:
+          __dashboardUid__: ododok-product-background
+          __panelId__: "8"
+          summary: The prod Live Activity sweep has not completed normally for over two minutes
+          impact: Scheduled meal-card updates may be delayed.
+          runbook_url: https://github.com/shamrock-labs/ododok-server/blob/main/docs/observability-runbook.md#live-activity-sweep
+        labels: { environment: prod, severity: critical }
+        isPaused: false
+      # 갱신 지연: 스윕 한 번이 45초를 넘기면 1분 주기 안에 끝나지 못할 위험이 크다.
+      - uid: ododok-live-activity-sweep-slow
+        title: Ododok prod Live Activity sweep is slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              datasource: { type: prometheus, uid: prometheus }
+              editorMode: code
+              expr: 'max(max_over_time(ododok_live_activity_dispatch_duration_seconds_max{job="ododok-prod"}[2m]))'
+              instant: true
+              intervalMs: 30000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: A
+              refId: C
+              type: threshold
+              conditions:
+                - evaluator: { params: [45], type: gt }
+                  operator: { type: and }
+                  query: { params: [C] }
+                  reducer: { params: [], type: last }
+                  type: query
+        dashboardUid: ododok-product-background
+        panelId: 8
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          __dashboardUid__: ododok-product-background
+          __panelId__: "8"
+          summary: A prod Live Activity sweep took longer than 45 seconds
+          impact: Sweeps close to one minute skip the next run and delay meal-card updates.
+          runbook_url: https://github.com/shamrock-labs/ododok-server/blob/main/docs/observability-runbook.md#live-activity-sweep-slow
+        labels: { environment: prod, severity: warning }
+        isPaused: false
+      # 발송 장애: 보낼 카드가 있었는데 APNs가 한 건도 받지 않는 상태가 두 번 연속 평가에서 이어진다.
+      # 실패(rejected·error)만 센다. 앱을 지운 사용자의 invalid_token은 장애가 아니다.
+      - uid: ododok-live-activity-apns-failing
+        title: Ododok prod Live Activity pushes are not accepted by APNs
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              datasource: { type: prometheus, uid: prometheus }
+              editorMode: code
+              expr: 'sum(increase(ododok_live_activity_apns_results_total{job="ododok-prod",result=~"rejected|error"}[2m])) and on() (sum(increase(ododok_live_activity_apns_results_total{job="ododok-prod",result="accepted"}[2m])) or on() vector(0)) == 0'
+              instant: true
+              intervalMs: 30000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: A
+              refId: C
+              type: threshold
+              conditions:
+                - evaluator: { params: [0], type: gt }
+                  operator: { type: and }
+                  query: { params: [C] }
+                  reducer: { params: [], type: last }
+                  type: query
+        dashboardUid: ododok-product-background
+        panelId: 8
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          __dashboardUid__: ododok-product-background
+          __panelId__: "8"
+          summary: APNs accepted no Live Activity pushes while pushes were failing
+          impact: Lock-screen meal cards are not starting or updating.
+          runbook_url: https://github.com/shamrock-labs/ododok-server/blob/main/docs/observability-runbook.md#live-activity-apns-failing
+        labels: { environment: prod, severity: critical }
+        isPaused: false

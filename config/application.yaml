@@ -1,0 +1,21 @@
+# application.yaml 중 Live Activity 구간만 발췌
+ododok:
+  live-activity:
+    # ActivityKit이 8시간에 액티비티를 스스로 끝내므로 그보다 앞에서 서버가 다시 연다.
+    max-lifetime: ${ODODOK_LIVE_ACTIVITY_MAX_LIFETIME:PT7H50M}
+    dispatch:
+      # 분당 스윕에서 동시에 처리할 사용자 수(ODO-321). 사용자마다 가상 스레드, 이 값은 permit 수(ODO-322).
+      # - 상한: CPU 할당량 × 목표 사용률 × (1 + 대기 ÷ 계산)
+      #   - CPU 할당량: 0.25 vCPU
+      #   - 목표 사용률: 60%. 같은 vCPU를 쓰는 API 요청에 CPU 여유를 남김
+      #   - 대기: APNs 응답 약 150ms
+      #   - 계산: 사용자당 CPU 약 8ms
+      #   - 결과: 0.25 × 0.6 × (1 + 150/8) ≈ 3.0
+      # - 넘기면 빨라지지 않고 같은 시각의 API 요청과 CPU를 다툼. 1이면 순차 처리
+      # - 사용자당 CPU 실측: 틱 로그(users, cpuMs)로 "CPU = 배경 + 1인당 × 대상 수"를 회귀한 기울기
+      #   - dispatch.cpu 합 ÷ users 합은 API·GC·JIT 같은 배경 CPU가 섞여 부풀므로 쓰지 않음
+      # - 운영 값 변경: GitHub 변수 DEV_/PROD_LIVE_ACTIVITY_DISPATCH_CONCURRENCY
+      concurrency: ${ODODOK_LIVE_ACTIVITY_DISPATCH_CONCURRENCY:3}
+    scheduler:
+      enabled: ${ODODOK_LIVE_ACTIVITY_SCHEDULER_ENABLED:false}
+      cron: ${ODODOK_LIVE_ACTIVITY_SCHEDULER_CRON:15 * * * * *}

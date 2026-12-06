@@ -1,0 +1,41 @@
+# application.yaml 중 음식 사진 분석 구간 발췌
+ododok:
+  meal-photo-analysis:
+    pipeline:
+      # 사진 저장과 별개인 분석 producer/Relay/Worker 전체 게이트다.
+      enabled: ${ODODOK_MEAL_PHOTO_ANALYSIS_ENABLED:false}
+      provider: ${ODODOK_MEAL_PHOTO_ANALYSIS_PROVIDER:FAKE}
+      relay:
+        enabled: ${ODODOK_MEAL_PHOTO_ANALYSIS_RELAY_ENABLED:false}
+        fixed-delay: ${ODODOK_MEAL_PHOTO_ANALYSIS_RELAY_DELAY:PT2S}
+        batch-size: ${ODODOK_MEAL_PHOTO_ANALYSIS_RELAY_BATCH_SIZE:20}
+        publish-lease: ${ODODOK_MEAL_PHOTO_ANALYSIS_PUBLISH_LEASE:PT30S}
+      worker:
+        enabled: ${ODODOK_MEAL_PHOTO_ANALYSIS_WORKER_ENABLED:false}
+        max-in-flight: ${ODODOK_MEAL_PHOTO_ANALYSIS_MAX_IN_FLIGHT:10}
+        image-prep-permits: ${ODODOK_MEAL_PHOTO_ANALYSIS_IMAGE_PREP_PERMITS:2}
+        provider-permits: ${ODODOK_MEAL_PHOTO_ANALYSIS_PROVIDER_PERMITS:8}
+        text-calorie-provider-permits: ${ODODOK_MEAL_TEXT_CALORIE_PROVIDER_PERMITS:1}
+        receive-wait: ${ODODOK_MEAL_PHOTO_ANALYSIS_RECEIVE_WAIT:PT20S}
+        visibility-timeout: ${ODODOK_MEAL_PHOTO_ANALYSIS_VISIBILITY_TIMEOUT:PT2M30S}
+        retry-delay: ${ODODOK_MEAL_PHOTO_ANALYSIS_RETRY_DELAY:PT15S}
+        processing-lease: ${ODODOK_MEAL_PHOTO_ANALYSIS_PROCESSING_LEASE:PT2M}
+        max-attempts: ${ODODOK_MEAL_PHOTO_ANALYSIS_MAX_ATTEMPTS:3}
+        max-image-bytes: ${ODODOK_MEAL_PHOTO_ANALYSIS_MAX_IMAGE_BYTES:10485760}
+      queue:
+        url: ${ODODOK_MEAL_PHOTO_ANALYSIS_QUEUE_URL:}
+        region: ${ODODOK_MEAL_PHOTO_ANALYSIS_QUEUE_REGION:}
+    # 접수 후 limit이 지나도 끝나지 않은 사진 분석을 API 서버(relay가 켜진 곳)가 FAILED(PROCESSING_TIMEOUT)로 바꾼다.
+    # 짧은 식사 10%가 4.3분 안에 끝나므로, 결과가 식사 종료 전에 오도록 재시도를 포함해 3분으로 잡았다.
+    # AI 30초 × 3회 + 재시도 간격 15초 × 2 + 사진 준비·저장이 이 안에 들어간다. worker가 처리 중 교체돼
+    # SQS 재전달(visibility-timeout 2분 30초)을 기다리는 작업은 3분을 넘겨 실패로 끝날 수 있다.
+    timeout:
+      limit: PT3M
+      # MealAnalysisTimeoutScheduler의 @Scheduled가 이 키를 직접 읽는다. 늦어도 limit + 1분 안에 실패로 바뀐다.
+      check-interval: PT1M
+      batch-size: 100
+      # 실패로 바꾼 작업이 있을 때만 보낸다. 피드백 알림의 SNS 토픽(Amazon Q → Slack)을 같이 쓴다.
+      alert:
+        enabled: ${ododok.feedback.notification.enabled}
+        topic-arn: ${ododok.feedback.notification.topic-arn}
+        region: ${ododok.feedback.notification.region}
